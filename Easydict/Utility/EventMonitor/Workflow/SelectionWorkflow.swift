@@ -59,12 +59,14 @@ final class SelectionWorkflow {
                         if isBrowser {
                             requestBrowserURL(bundleID: frontmostBundleID, requestID: urlRequestID)
                         }
-                        completion(
+                        completeSnapshot(
                             .init(
                                 text: text,
                                 selectTextType: .accessibility,
                                 isEditable: editable
-                            )
+                            ),
+                            bundleID: frontmostBundleID,
+                            completion: completion
                         )
                         return
                     }
@@ -90,17 +92,29 @@ final class SelectionWorkflow {
                 }
 
                 if text.isEmpty {
-                    handleForceGetSelectedTextOnAXError(axError: .success, completion: completion)
+                    handleForceGetSelectedTextOnAXError(
+                        axError: .success,
+                        bundleID: frontmostBundleID,
+                        completion: completion
+                    )
                     return
                 }
 
-                completion(.init(text: text, selectTextType: .accessibility, isEditable: editable))
+                completeSnapshot(
+                    .init(text: text, selectTextType: .accessibility, isEditable: editable),
+                    bundleID: frontmostBundleID,
+                    completion: completion
+                )
             } catch let error as NSError {
                 if AppleScriptTask.isBrowserSupportingAppleScript(frontmostBundleID) {
                     requestBrowserURL(bundleID: frontmostBundleID, requestID: urlRequestID)
                 }
                 let axError = AXError(rawValue: Int32(error.code)) ?? .failure
-                handleForceGetSelectedTextOnAXError(axError: axError, completion: completion)
+                handleForceGetSelectedTextOnAXError(
+                    axError: axError,
+                    bundleID: frontmostBundleID,
+                    completion: completion
+                )
             }
         }
     }
@@ -149,40 +163,141 @@ final class SelectionWorkflow {
         defer {
             requestBrowserURL(bundleID: bundleID, requestID: urlRequestID)
         }
+        let wrappedCompletion: (SelectedTextSnapshot?) -> () = { [weak self] snapshot in
+            guard let self else {
+                completion(snapshot)
+                return
+            }
+            completeSnapshot(snapshot, bundleID: bundleID, completion: completion)
+        }
         do {
-            let selectedText = try await AppleScriptTask.getSelectedTextFromBrowser(bundleID)
-            let trimmed = selectedText?.trim() ?? ""
+            let result = try await fetchBrowserSelection(bundleID: bundleID)
+            let trimmed = result.text.trim()
             if !trimmed.isEmpty {
                 let isEditable = systemUtility?.isFocusedTextField() ?? false
                 isSelectedTextEditable = isEditable
-                completion(.init(text: trimmed, selectTextType: .appleScript, isEditable: isEditable))
+                completeSnapshot(
+                    .init(
+                        text: trimmed,
+                        selectTextType: .appleScript,
+                        isEditable: isEditable,
+                        context: result.context
+                    ),
+                    bundleID: bundleID,
+                    completion: completion
+                )
                 return
             }
             logInfo("AppleScript get selected text is empty, try to use force get selected text for browser")
-            tryForceGetSelectedText(completion)
+            tryForceGetSelectedText(wrappedCompletion)
         } catch {
             logError("Failed to get selected text from browser: \(error)")
             if !accessibilityFallback.isEmpty {
                 logInfo("Fallback to use Accessibility selected text: \(accessibilityFallback)")
                 let isEditable = systemUtility?.isFocusedTextField() ?? false
                 isSelectedTextEditable = isEditable
-                completion(.init(
-                    text: accessibilityFallback,
-                    selectTextType: .accessibility,
-                    isEditable: isEditable
-                ))
+                completeSnapshot(
+                    .init(
+                        text: accessibilityFallback,
+                        selectTextType: .accessibility,
+                        isEditable: isEditable
+                    ),
+                    bundleID: bundleID,
+                    completion: completion
+                )
                 return
             }
-            tryForceGetSelectedText(completion)
+            tryForceGetSelectedText(wrappedCompletion)
+        }
+    }
+
+    private func fetchBrowserSelection(bundleID: String) async throws -> (text: String, context: String?) {
+        if MyConfiguration.shared.enableTranslationContext,
+           let combined = try? await AppleScriptTask.getSelectedTextWithContextFromBrowser(bundleID),
+           !combined.text.trim().isEmpty {
+            return (combined.text, combined.context)
+        }
+        let selectedText = try await AppleScriptTask.getSelectedTextFromBrowser(bundleID) ?? ""
+        return (selectedText, nil)
+    }
+
+    private func completeSnapshot(
+        _ snapshot: SelectedTextSnapshot?,
+        bundleID: String,
+        completion: @escaping (SelectedTextSnapshot?) -> ()
+    ) {
+        guard let snapshot,
+              let text = snapshot.text?.trim(),
+              !text.isEmpty,
+              MyConfiguration.shared.enableTranslationContext,
+              !isFrontmostAppSelf()
+        else {
+            completion(snapshot)
+            return
+        }
+
+        if let rawContext = snapshot.context {
+            let trimmedContext = SelectionContextExtractor.extractContext(
+                from: rawContext,
+                selectedText: text
+            )
+            completion(
+                .init(
+                    text: snapshot.text,
+                    selectTextType: snapshot.selectTextType,
+                    isEditable: snapshot.isEditable,
+                    context: trimmedContext
+                )
+            )
+            return
+        }
+
+        if let axContext = SelectionContextExtractor.captureAXContext(for: text) {
+            completion(
+                .init(
+                    text: snapshot.text,
+                    selectTextType: snapshot.selectTextType,
+                    isEditable: snapshot.isEditable,
+                    context: axContext
+                )
+            )
+            return
+        }
+
+        guard AppleScriptTask.isBrowserSupportingAppleScript(bundleID) else {
+            completion(snapshot)
+            return
+        }
+
+        Task {
+            let rawBrowserContext = try? await AppleScriptTask.getSelectionContextFromBrowser(bundleID)
+            let trimmedContext = rawBrowserContext.flatMap {
+                SelectionContextExtractor.extractContext(from: $0, selectedText: text)
+            }
+            completion(
+                .init(
+                    text: snapshot.text,
+                    selectTextType: snapshot.selectTextType,
+                    isEditable: snapshot.isEditable,
+                    context: trimmedContext
+                )
+            )
         }
     }
 
     private func handleForceGetSelectedTextOnAXError(
         axError: AXError,
+        bundleID: String,
         completion: @escaping (SelectedTextSnapshot?) -> ()
     ) {
         if shouldForceGetSelectedText(axError: axError) {
-            tryForceGetSelectedText(completion)
+            tryForceGetSelectedText { [weak self] snapshot in
+                guard let self else {
+                    completion(snapshot)
+                    return
+                }
+                completeSnapshot(snapshot, bundleID: bundleID, completion: completion)
+            }
         } else {
             completion(nil)
         }

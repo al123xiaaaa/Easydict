@@ -21,8 +21,27 @@ extension AppleScriptTask {
         browsersSupportingAppleScript.contains(bundleID)
     }
 
+    struct BrowserSelectionResult: Decodable {
+        let text: String
+        let context: String
+    }
+
     static func getSelectedTextFromBrowser(_ bundleID: String) async throws -> String? {
         try await executeBrowserAction(.getSelectedText, bundleID: bundleID)
+    }
+
+    static func getSelectedTextWithContextFromBrowser(_ bundleID: String) async throws -> BrowserSelectionResult? {
+        guard let raw = try await executeBrowserAction(.getSelectedTextWithContext, bundleID: bundleID),
+              let data = raw.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(BrowserSelectionResult.self, from: data)
+        else {
+            return nil
+        }
+        return decoded
+    }
+
+    static func getSelectionContextFromBrowser(_ bundleID: String) async throws -> String? {
+        try await getSelectedTextWithContextFromBrowser(bundleID)?.context
     }
 
     static func getCurrentTabURLFromBrowser(_ bundleID: String) async throws -> String? {
@@ -67,6 +86,7 @@ extension AppleScriptTask {
     private enum BrowserAction {
         case getCurrentTabURL
         case getSelectedText
+        case getSelectedTextWithContext
         case insertText(String)
         case selectAllText
 
@@ -76,6 +96,8 @@ extension AppleScriptTask {
             switch self {
             case .getSelectedText:
                 0.2
+            case .getSelectedTextWithContext:
+                0.25
             case .getCurrentTabURL:
                 1.0
             case .insertText, .selectAllText:
@@ -85,7 +107,7 @@ extension AppleScriptTask {
 
         var cacheCompiled: Bool {
             switch self {
-            case .getCurrentTabURL, .getSelectedText, .selectAllText:
+            case .getCurrentTabURL, .getSelectedText, .getSelectedTextWithContext, .selectAllText:
                 true
             case .insertText:
                 false
@@ -98,6 +120,8 @@ extension AppleScriptTask {
                 "current tab URL"
             case .getSelectedText:
                 "selected text"
+            case .getSelectedTextWithContext:
+                "selected text with context"
             case .insertText:
                 "insert text result"
             case .selectAllText:
@@ -105,6 +129,26 @@ extension AppleScriptTask {
             }
         }
     }
+
+    // Single-quoted JS only so it embeds safely inside double-quoted AppleScript strings.
+    private static let selectedTextWithContextJS = """
+    (function(){var s='',c='',a=document.activeElement;\
+    if(a&&(a.tagName==='TEXTAREA'||(a.tagName==='INPUT'&&a.type!=='password'&&a.type!=='hidden'))\
+    &&typeof a.selectionStart==='number'&&typeof a.selectionEnd==='number'&&a.selectionEnd>a.selectionStart){\
+    s=a.value.slice(a.selectionStart,a.selectionEnd);c=a.value||'';\
+    if(c.length>4000){var st=Math.max(0,a.selectionStart-1500),ed=Math.min(c.length,a.selectionEnd+1500);\
+    c=c.slice(st,ed);}return JSON.stringify({text:s,context:c});}\
+    var sel=window.getSelection();if(!sel||sel.rangeCount===0){return JSON.stringify({text:'',context:''});}\
+    s=sel.toString();if(!s||!s.trim()){return JSON.stringify({text:'',context:''});}\
+    var n=sel.anchorNode;if(n&&n.nodeType!==1){n=n.parentElement;}\
+    var tags={P:1,LI:1,BLOCKQUOTE:1,TD:1,TH:1,DD:1,DT:1,FIGCAPTION:1,PRE:1,H1:1,H2:1,H3:1,H4:1,H5:1,H6:1,ARTICLE:1,SECTION:1,DIV:1,MAIN:1};\
+    var cur=n,best=null;while(cur&&cur!==document.body&&cur!==document.documentElement){\
+    if(tags[cur.tagName]){var t=(cur.innerText||'').trim();\
+    if(t.length>s.trim().length+12){best=t;break;}best=t||best;}cur=cur.parentElement;}\
+    c=best||'';if(c.length>4000){var idx=c.indexOf(s.trim());\
+    if(idx>=0){c=c.slice(Math.max(0,idx-1500),Math.min(c.length,idx+s.trim().length+1500));}else{c=c.slice(0,4000);}}\
+    return JSON.stringify({text:s,context:c});})();
+    """
 
     private static let selectAllInputTextJS = """
     (function() {
@@ -180,6 +224,14 @@ extension AppleScriptTask {
             """
         case (.chromium, .getSelectedText):
             chromiumJSBody("window.getSelection().toString();")
+        case (.safari, .getSelectedTextWithContext):
+            """
+            tell front window
+                return do JavaScript "\(selectedTextWithContextJS)" in current tab
+            end tell
+            """
+        case (.chromium, .getSelectedTextWithContext):
+            chromiumJSBody(selectedTextWithContextJS)
         case let (.safari, .insertText(text)):
             "do JavaScript \"document.execCommand('insertText', false, '\(escapeJavaScriptString(text))')\" in document 1"
         case let (.chromium, .insertText(text)):

@@ -53,6 +53,7 @@ final class EventMonitor {
     static let shared = EventMonitor()
 
     var selectedText: String = ""
+    var selectedTextContext: String?
     var actionType: ActionType = .autoSelectQuery
     var selectTextType: SelectionMethod = .accessibility
     var triggerType: SelectionTrigger = []
@@ -80,6 +81,7 @@ final class EventMonitor {
     /// - Important: Completion is not guaranteed to be called on main thread.
     func getSelectedTextWithCompletion(_ completion: @escaping (String?) -> ()) {
         invalidateAutoSelection()
+        selectedTextContext = nil
         selectionWorkflow.getSelectedTextSnapshot { [weak self] snapshot in
             guard let self else {
                 completion(snapshot?.text)
@@ -88,9 +90,11 @@ final class EventMonitor {
             if let snapshot {
                 selectTextType = snapshot.selectTextType
                 isSelectedTextEditable = snapshot.isEditable
+                selectedTextContext = snapshot.context
                 handleSelectedText(snapshot.text)
             } else {
                 isSelectedTextEditable = selectionWorkflow.isSelectedTextEditable
+                selectedTextContext = nil
             }
             completion(snapshot?.text)
         }
@@ -538,6 +542,7 @@ extension EventMonitor {
 
         popButtonController.resetScrollState()
         actionType = .autoSelectQuery
+        selectedTextContext = nil
         autoSelectionGeneration &+= 1
         let selectionGeneration = autoSelectionGeneration
 
@@ -560,8 +565,10 @@ extension EventMonitor {
                 if let snapshot {
                     self.selectTextType = snapshot.selectTextType
                     self.isSelectedTextEditable = snapshot.isEditable
+                    self.selectedTextContext = snapshot.context
                 } else {
                     self.isSelectedTextEditable = self.selectionWorkflow.isSelectedTextEditable
+                    self.selectedTextContext = nil
                 }
                 self.handleSelectedText(snapshot?.text)
             }

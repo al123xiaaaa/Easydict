@@ -20,8 +20,8 @@ final class QueryWindowManager {
             guard let self else { return }
             for window in windows.values { dismissIfUnpinned(window) }
         }
-        selection.onQuery = { [weak self] type, text, action in
-            self?.showFloating(type, queryText: text, actionType: action)
+        selection.onQuery = { [weak self] type, text, action, context in
+            self?.showFloating(type, queryText: text, actionType: action, context: context)
         }
         selection.start()
         // A Space switch can activate another app without passing through the mouse monitor.
@@ -96,7 +96,7 @@ final class QueryWindowManager {
 
     func showFloating(
         _ type: QueryWindowType, queryText text: String?, autoQuery: Bool? = nil, actionType action: ActionType,
-        atTopLeftOf sourceScreen: NSScreen? = nil
+        context: String? = nil, atTopLeftOf sourceScreen: NSScreen? = nil
     ) {
         guard let window = window(with: type) else { return }
         let location: CGPoint
@@ -139,8 +139,9 @@ final class QueryWindowManager {
             if !followsMouse { controller.updateQueryTextAndParagraphStyle(query, actionType: action) }
         }
         if autoQuery ?? config.autoQuerySelectedText {
-            controller.startQueryText(query, actionType: action)
+            controller.startQueryText(query, actionType: action, context: context)
         } else if !query.isEmpty {
+            controller.session.setContext(context)
             controller.session.detect()
         }
         if config.autoCopySelectedText { query.copyToPasteboard() }

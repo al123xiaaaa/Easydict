@@ -626,7 +626,10 @@ public class StreamService: QueryService {
 
             return chatMessages
         }
-        return builtInChatMessageDicts(chatQuery)
+        let effectiveQuery = chatQuery.context == nil && queryModel.hasQueryContext
+            ? chatQuery.withContext(queryModel.queryContext.trim())
+            : chatQuery
+        return builtInChatMessageDicts(effectiveQuery)
     }
 
     /// Content stream translate.

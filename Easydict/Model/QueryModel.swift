@@ -24,6 +24,9 @@ open class QueryModel {
     /// Normalized query text derived from the input text.
     private(set) var queryText: String = ""
 
+    /// Reference region text captured around the selected query text for AI services.
+    var queryContext: String = ""
+
     /// User selected target language.
     var userTargetLanguage: TranslationLanguage = .auto
 
@@ -35,6 +38,11 @@ open class QueryModel {
 
     /// Audio URL generated for the current query.
     var audioURL: String?
+
+    /// Whether non-empty reference context is attached to the current query.
+    var hasQueryContext: Bool {
+        !queryContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     /// User selected source language.
     var userSourceLanguage: TranslationLanguage = .auto {

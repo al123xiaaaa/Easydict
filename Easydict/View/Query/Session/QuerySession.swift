@@ -65,6 +65,7 @@ final class QuerySession {
         onLoading?(false)
         player.stop()
         model.ocrImage = nil
+        model.queryContext = ""
         model.inputText = ""
         onInput?(.none)
     }
@@ -75,12 +76,31 @@ final class QuerySession {
         clearInput()
     }
 
-    func start(_ text: String, action: ActionType, continuingOCR: Bool = false) {
+    func setContext(_ context: String?) {
+        model.queryContext = context?.trim() ?? ""
+        onInput?(.none)
+    }
+
+    func updateContext(_ newContext: String) {
+        model.queryContext = newContext.trim()
+        onInput?(.none)
+        for row in results.rows where row.service.isStream() && row.isExpanded {
+            results.retry(row)
+        }
+    }
+
+    func start(_ text: String, action: ActionType, continuingOCR: Bool = false, context: String? = nil) {
         guard !text.trim().isEmpty, !QueryURL.isAppURL(text) else { return }
         cancelDetection()
         detector.cancelOCR()
         onLoading?(false)
         if !continuingOCR { onReset?(text != model.inputText) }
+        if let context {
+            model.queryContext = context.trim()
+        } else if action == .ocrQuery || action == .pasteboardOCR
+            || action == .pasteboardTranslate || action == .invokeQuery {
+            model.queryContext = ""
+        }
         model.inputText = text
         model.actionType = action
         if action != .ocrQuery, action != .pasteboardOCR { model.ocrImage = nil }
@@ -169,6 +189,7 @@ final class QuerySession {
             model: model, result: first?.result, streaming: first?.service.isStream() == true
         ) else { return }
         if let input = reverse.input {
+            model.queryContext = ""
             if reverse.keepsAutomaticSelection {
                 start(input, action: .inputQuery)
                 return
@@ -176,6 +197,7 @@ final class QuerySession {
             model.inputText = input
             model.actionType = .inputQuery
         }
+        model.queryContext = ""
         model.userSourceLanguage = reverse.source
         model.userTargetLanguage = reverse.target
         config.fromLanguage = reverse.source

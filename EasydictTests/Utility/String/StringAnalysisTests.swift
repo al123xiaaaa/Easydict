@@ -7,6 +7,7 @@
 //
 
 @testable import Easydict
+import Foundation
 import Testing
 
 /// Tests for String analysis extensions
@@ -99,5 +100,68 @@ struct StringAnalysisTests {
     ])
     func singleWordQueryDetection(text: String, language: TranslationLanguage, expected: Bool) {
         #expect(text.isSingleWordQuery(language: language) == expected)
+    }
+
+    @Test("Selection context extracts containing paragraph and ignores identical regions")
+    func selectionContextParagraphExtraction() {
+        let region = """
+        First unrelated paragraph.
+
+        The generator will yield values one at a time instead of buffering everything in memory.
+
+        Third unrelated paragraph.
+        """
+        let context = SelectionContextExtractor.extractContext(
+            from: region,
+            selectedText: "yield"
+        )
+        #expect(context == "The generator will yield values one at a time instead of buffering everything in memory.")
+
+        // Identical selection has no extra context.
+        #expect(SelectionContextExtractor.extractContext(from: "  yield  ", selectedText: "yield") == nil)
+        #expect(SelectionContextExtractor.extractContext(
+            from: "hello\r\n\r\n\r\nworld",
+            selectedText: "hello\n\nworld"
+        ) == nil)
+    }
+
+    @Test("Selection context trims long paragraphs on word boundaries and handles UTF-16 ranges safely")
+    func selectionContextWindowTrimming() {
+        let prefix = String(repeating: "contextword ", count: 40)
+        let suffix = String(repeating: "trailingword ", count: 40)
+        let region = "😀 " + prefix + "targetterm " + suffix
+        let targetNSRange = (region as NSString).range(of: "targetterm")
+        let context = SelectionContextExtractor.extractContext(
+            from: region,
+            selectedText: "targetterm",
+            selectedRange: targetNSRange,
+            maxBefore: 80,
+            maxAfter: 80,
+            maxTotal: 200
+        )
+        #expect(context != nil)
+        #expect(context?.contains("targetterm") == true)
+        #expect(context?.hasPrefix("…") == true)
+        #expect(context?.hasSuffix("…") == true)
+        #expect((context?.count ?? 0) <= 220)
+
+        // Out-of-bounds NSRange safely falls back to text search.
+        let fallback = SelectionContextExtractor.extractContext(
+            from: "A short surrounding sentence with targetterm inside.",
+            selectedText: "targetterm",
+            selectedRange: NSRange(location: 999, length: 10)
+        )
+        #expect(fallback == "A short surrounding sentence with targetterm inside.")
+    }
+
+    @Test("Selection context expands very short single-line paragraphs to neighboring text")
+    func selectionContextNormalizesAndExpandsShortParagraph() {
+        let region = "Intro heading\r\n\r\n\r\nyield\r\n\r\nUsed here to return one item lazily."
+        let context = SelectionContextExtractor.extractContext(
+            from: region,
+            selectedText: "yield"
+        )
+        #expect(context?.contains("yield") == true)
+        #expect(context?.contains("Intro heading") == true || context?.contains("lazily") == true)
     }
 }

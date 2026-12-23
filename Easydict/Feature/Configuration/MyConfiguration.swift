@@ -84,6 +84,7 @@ class MyConfiguration {
     @DefaultsWrapper(.autoQueryPastedText) var autoQueryPastedText: Bool
     @DefaultsWrapper(.autoQueryWhenTextChanged) var autoQueryWhenTextChanged: Bool
     @DefaultsWrapper(.disableAIAutoQueryForSingleWord) var disableAIAutoQueryForSingleWord: Bool
+    @DefaultsWrapper(.enableTranslationContext) var enableTranslationContext: Bool
     @DefaultsWrapper(.autoPlayAudio) var autoPlayAudio: Bool
     @DefaultsWrapper(.pronunciation) var pronunciation: EnglishPronunciation
     @DefaultsWrapper(.preferYoudaoTTSForEnglishWord) var preferYoudaoTTSForEnglishWord: Bool
@@ -256,6 +257,14 @@ class MyConfiguration {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 self?.didSetDisableAIAutoQueryForSingleWord()
+            }
+            .store(in: &cancellables)
+
+        Defaults.publisher(.enableTranslationContext, options: [])
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.didSetEnableTranslationContext()
             }
             .store(in: &cancellables)
 
@@ -507,6 +516,10 @@ extension MyConfiguration {
 
     fileprivate func didSetDisableAIAutoQueryForSingleWord() {
         logSettings(["disable_ai_auto_query_for_single_word": disableAIAutoQueryForSingleWord])
+    }
+
+    fileprivate func didSetEnableTranslationContext() {
+        logSettings(["enable_translation_context": enableTranslationContext])
     }
 
     fileprivate func didSetAutoPlayAudio() {

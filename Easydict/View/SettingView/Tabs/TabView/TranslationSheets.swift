@@ -247,6 +247,12 @@ struct TranslationBehaviorSheet: View {
                         subtitleKey: "setting.translation.skip_ai_for_single_word.description"
                     )
                 }
+                Toggle(isOn: $enableTranslationContext) {
+                    SettingRowLabel(
+                        titleKey: "setting.translation.enable_context_awareness",
+                        subtitleKey: "setting.translation.enable_context_awareness.description"
+                    )
+                }
             } header: {
                 Text("setting.general.auto_query.header")
             }
@@ -281,6 +287,7 @@ struct TranslationBehaviorSheet: View {
     @Default(.autoQueryWhenTextChanged) private var autoQueryWhenTextChanged
     @Default(.autoCopyFirstTranslatedText) private var autoCopyFirstTranslatedText
     @Default(.disableAIAutoQueryForSingleWord) private var disableAIAutoQueryForSingleWord
+    @Default(.enableTranslationContext) private var enableTranslationContext
 
     @Default(.clearQueryWhenInputTranslate) private var clearInput
     @Default(.keepPrevResultWhenSelectTranslateTextIsEmpty) private var keepPrevResultWhenEmpty

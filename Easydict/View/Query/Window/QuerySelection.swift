@@ -19,7 +19,7 @@ final class QuerySelection {
 
     // MARK: Internal
 
-    var onQuery: ((QueryWindowType, String?, ActionType) -> ())?
+    var onQuery: ((QueryWindowType, String?, ActionType, String?) -> ())?
 
     var iconVisible: Bool { icon.isVisible }
 
@@ -42,7 +42,8 @@ final class QuerySelection {
         let type = MyConfiguration.shared.shortcutSelectTranslateWindowType
         monitor.actionType = .shortcutQuery
         monitor.getSelectedTextWithCompletion { [weak self] text in
-            Task { @MainActor [weak self] in self?.onQuery?(type, text, .shortcutQuery) }
+            let context = self?.monitor.selectedTextContext
+            Task { @MainActor [weak self] in self?.onQuery?(type, text, .shortcutQuery, context) }
         }
     }
 
@@ -67,8 +68,9 @@ final class QuerySelection {
     private lazy var icon = PopButtonWindow { [weak self] in
         guard let self else { return }
         let text = monitor.selectedText
+        let context = monitor.selectedTextContext
         dismissIcon()
-        onQuery?(MyConfiguration.shared.mouseSelectTranslateWindowType, text, .autoSelectQuery)
+        onQuery?(MyConfiguration.shared.mouseSelectTranslateWindowType, text, .autoSelectQuery, context)
     }
 
     private func showIcon() {

@@ -48,6 +48,9 @@ final class QueryInputView: NSView, NSTextViewDelegate {
             model.rememberSourceLanguage(language)
             selectedLanguageBlock?(language)
         }
+        toolbar.context.onUpdateContext = { [weak self] updated in
+            self?.updateContextBlock?(updated)
+        }
         self.markdownObserver = Defaults.observe(.enableMarkdownRendering, options: []) { [weak self] _ in
             Task { @MainActor in self?.refreshPreview() }
         }
@@ -68,6 +71,7 @@ final class QueryInputView: NSView, NSTextViewDelegate {
     var copyTextBlock: ((String) -> ())?
     var clearBlock: ((String) -> ())?
     var selectedLanguageBlock: ((TranslationLanguage) -> ())?
+    var updateContextBlock: ((String) -> ())?
     var updateInputTextBlock: ((String, CGFloat) -> ())?
 
     var windowType: QueryWindowType = .fixed {

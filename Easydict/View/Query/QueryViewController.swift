@@ -65,10 +65,10 @@ final class QueryViewController: NSViewController {
         layout.apply(animated: false)
     }
 
-    func startQueryText(_ text: String?, actionType: ActionType) {
+    func startQueryText(_ text: String?, actionType: ActionType, context: String? = nil) {
         guard let text else { return }
         session.screen = baseQueryWindow?.screen
-        session.start(text, action: actionType)
+        session.start(text, action: actionType, context: context)
     }
 
     func startOCRImage(_ image: NSImage, actionType: ActionType, autoQuery: Bool, captureScreen: NSScreen?) {
@@ -169,8 +169,14 @@ final class QueryViewController: NSViewController {
             startQueryText(text, actionType: model.actionType)
         }
         input.pasteTextBlock = { [weak self] text in
-            guard let self, MyConfiguration.shared.autoQueryPastedText else { return }
+            guard let self else { return }
+            model.queryContext = ""
+            updateInput(.none)
+            guard MyConfiguration.shared.autoQueryPastedText else { return }
             startQueryText(text, actionType: model.actionType)
+        }
+        input.updateContextBlock = { [weak self] newContext in
+            self?.session.updateContext(newContext)
         }
         input.playAudioBlock = { [weak self] _ in self?.togglePlayQueryText() }
         input.copyTextBlock = { $0.copyAndShowToast(true) }

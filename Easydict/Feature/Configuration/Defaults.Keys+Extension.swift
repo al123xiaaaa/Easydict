@@ -66,6 +66,11 @@ extension Defaults.Keys {
         "EZConfiguration_kDisableAIAutoQueryForSingleWordKey",
         default: false
     )
+    /// When enabled, selection queries capture surrounding region text as reference context for AI services.
+    static let enableTranslationContext = Key<Bool>(
+        "EZConfiguration_kEnableTranslationContextKey",
+        default: false
+    )
     static let autoCopyOCRText = Key<Bool>("EZConfiguration_kAutoCopyOCRTextKey", default: false)
     static let autoCopySelectedText = Key<Bool>(
         "EZConfiguration_kAutoCopySelectedTextKey", default: false

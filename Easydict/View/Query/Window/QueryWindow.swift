@@ -70,6 +70,10 @@ final class QueryWindow: NSPanel, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        // Keep an unpinned panel open while the user interacts with an attached popover (e.g. context editor).
+        if let keyWindow = NSApp.keyWindow, keyWindow.parent === self || childWindows?.contains(keyWindow) == true {
+            return
+        }
         QueryWindowManager.shared.dismissIfUnpinned(self)
     }
 

@@ -267,4 +267,129 @@ struct QueryPlanTests {
         #expect(!row.isExpanded)
         #expect(!openAI.enabledQuery)
     }
+
+    @Test("Context stays attached for single words while skipping default AI auto-query and enriches prompts")
+    func singleWordContextSkipsAutoQueryAndInjectsPrompt() {
+        let savedDisableAI = Defaults[.disableAIAutoQueryForSingleWord]
+        let savedEnableContext = Defaults[.enableTranslationContext]
+        let openAI = OpenAIService()
+        let savedStatus = Defaults[openAI.serviceUsageStatusKey]
+        let savedCustomPrompt = openAI.enableCustomPrompt
+        let savedUserPrompt = openAI.userPrompt
+        let savedSystemPrompt = openAI.systemPrompt
+        let savedInfo = LocalStorage.shared().serviceInfo(
+            withType: openAI.serviceType(),
+            serviceId: openAI.uuid,
+            windowType: .none
+        )
+        defer {
+            Defaults[.disableAIAutoQueryForSingleWord] = savedDisableAI
+            Defaults[.enableTranslationContext] = savedEnableContext
+            Defaults[openAI.serviceUsageStatusKey] = savedStatus
+            openAI.enableCustomPrompt = savedCustomPrompt
+            openAI.userPrompt = savedUserPrompt
+            openAI.systemPrompt = savedSystemPrompt
+            if let savedInfo {
+                LocalStorage.shared().setServiceInfo(savedInfo, windowType: .none)
+            } else {
+                LocalStorage.shared().setEnabledQuery(
+                    true,
+                    serviceType: openAI.serviceType(),
+                    serviceId: openAI.uuid,
+                    windowType: .none
+                )
+            }
+        }
+
+        Defaults[.disableAIAutoQueryForSingleWord] = true
+        Defaults[.enableTranslationContext] = true
+        Defaults[openAI.serviceUsageStatusKey] = .default
+        openAI.enableCustomPrompt = false
+        openAI.windowType = .none
+        openAI.enabledQuery = true
+
+        let model = QueryModel()
+        model.inputText = "yield"
+        model.userSourceLanguage = .english
+        model.userTargetLanguage = .simplifiedChinese
+        model.queryContext = "The generator will yield values one at a time."
+        openAI.queryModel = model
+
+        let apple = AppleService()
+        apple.windowType = .none
+        apple.queryModel = model
+        apple.enabledQuery = true
+
+        let rows = [openAI, apple].map { ResultRowState(service: $0, onlyService: false) }
+        let plan = QueryPlan(rows: rows, reusing: nil)
+        #expect(!plan.requests.contains { $0.service === openAI })
+        #expect(plan.first === rows[1])
+        #expect(model.queryContext == "The generator will yield values one at a time.")
+
+        let translationParam = ChatQueryParam(
+            text: "yield",
+            sourceLanguage: .english,
+            targetLanguage: .simplifiedChinese,
+            queryType: .translation,
+            enableSystemPrompt: true
+        )
+        let contextualMessages = openAI.chatMessageDicts(translationParam)
+        #expect(contextualMessages.first?.content.contains("Never translate or repeat the surrounding context") == true)
+        #expect(contextualMessages.last?.content.contains("Target text:") == true)
+        #expect(contextualMessages.last?.content.contains("Surrounding context") == true)
+        #expect(contextualMessages.last?.content.contains("generator will yield values") == true)
+
+        let dictParam = ChatQueryParam(
+            text: "yield",
+            sourceLanguage: .english,
+            targetLanguage: .simplifiedChinese,
+            queryType: .dictionary,
+            enableSystemPrompt: true
+        )
+        let dictMessages = openAI.chatMessageDicts(dictParam)
+        #expect(dictMessages.last?.content.contains("Surrounding context where this word appears") == true)
+
+        openAI.enableCustomPrompt = true
+        openAI.systemPrompt = ""
+        openAI.userPrompt = "Word=${{queryText}} Context=${{queryContext}}"
+        let customMessages = openAI.chatMessageDicts(translationParam)
+        #expect(customMessages.last?.content == "Word=yield Context=The generator will yield values one at a time.")
+
+        openAI.enableCustomPrompt = false
+        model.queryContext = ""
+        let plainMessages = openAI.chatMessageDicts(translationParam)
+        #expect(plainMessages.first?.content == StreamService.translationSystemPrompt)
+        #expect(plainMessages.last?.content.contains("Surrounding context") == false)
+    }
+
+    @Test("QuerySession preserves context on rerun and clears it on clear or reverse")
+    func sessionContextLifecycle() {
+        let config = MyConfiguration.shared
+        let savedFrom = config.fromLanguage
+        let savedTo = config.toLanguage
+        defer {
+            config.fromLanguage = savedFrom
+            config.toLanguage = savedTo
+        }
+        let session = QuerySession(windowType: .none, services: [])
+        session.model.userSourceLanguage = .english
+        session.model.userTargetLanguage = .simplifiedChinese
+        session.start("yield", action: .autoSelectQuery, context: "The generator will yield values.")
+        #expect(session.model.queryContext == "The generator will yield values.")
+
+        session.start("yield", action: .autoSelectQuery)
+        #expect(session.model.queryContext == "The generator will yield values.")
+
+        session.updateContext("   ")
+        #expect(session.model.queryContext.isEmpty)
+
+        session.setContext("Some surrounding context.")
+        #expect(session.model.queryContext == "Some surrounding context.")
+        session.reverse()
+        #expect(session.model.queryContext.isEmpty)
+
+        session.setContext("Another context.")
+        session.clear()
+        #expect(session.model.queryContext.isEmpty)
+    }
 }
