@@ -6,8 +6,11 @@
 //
 
 import AppKit
+import Defaults
 @testable import Easydict
 import Testing
+
+// MARK: - ResultRowTests
 
 @MainActor
 @Suite("Query result lifetime", .tags(.unit))
@@ -150,5 +153,123 @@ struct ResultRowTests {
         for await _ in changes {
             if row.result.copiedText != nil || row.dictionaryFailed { break }
         }
+    }
+}
+
+// MARK: - AnkiConnectIntegrationTests
+
+@MainActor
+@Suite("Anki Connect integration", .tags(.unit))
+struct AnkiConnectIntegrationTests {
+    @Test("Context template trims whitespace, escapes HTML, and preserves newlines")
+    func contextTemplateRendering() {
+        let result = QueryResult()
+        result.queryText = "flush"
+        result.queryModel.inputText = "flush"
+        result.queryModel.queryContext = "  Always <flush> the buffer.\nLine 2  "
+        result.translatedResults = ["刷新"]
+
+        let values = AnkiTemplateRenderer.fieldValues(from: result)
+        #expect(values[.context] == "Always <flush> the buffer.\nLine 2")
+
+        let rendered = AnkiTemplateRenderer.renderedFields(
+            from: result,
+            mappings: [
+                AnkiFieldMapping(ankiField: "Context", easydictField: .context),
+            ]
+        )
+        #expect(rendered["Context"] == "Always &lt;flush&gt; the buffer.<br>Line 2")
+
+        let emptyResult = QueryResult()
+        emptyResult.queryText = "flush"
+        #expect(AnkiTemplateRenderer.fieldValues(from: emptyResult)[.context] == "")
+    }
+
+    @Test("PrimaryMeaning and Detail adapt cleanly across dictionary, AI, and Apple Dictionary results")
+    func primaryMeaningAndDetailByServiceType() {
+        let youdaoResult = QueryResult()
+        youdaoResult.serviceTypeWithUniqueIdentifier = ServiceType.youdao.rawValue
+        youdaoResult.queryText = "flush"
+        youdaoResult.translatedResults = ["冲洗；刷新"]
+        youdaoResult.dictionaryEntry = DictionaryEntry(
+            phonetics: [WordPhonetic(word: "flush", language: .english, value: "flʌʃ", name: "US")],
+            parts: [WordPart(part: "v.", means: ["刷新缓冲区", "冲洗"])],
+            exchanges: [WordExchange(name: "Past", words: ["flushed"])],
+            etymology: "From Old French flussier.",
+            synonyms: [WordPart(part: "v.", means: ["rinse"])]
+        )
+        let youdaoRendered = AnkiTemplateRenderer.renderedFields(
+            from: youdaoResult,
+            mappings: [
+                AnkiFieldMapping(ankiField: "Meaning", easydictField: .primaryMeaning),
+                AnkiFieldMapping(ankiField: "Detail", easydictField: .detail),
+            ]
+        )
+        #expect(youdaoRendered["Meaning"] == "v. 刷新缓冲区<br>v. 冲洗")
+        #expect(youdaoRendered["Detail"]?.contains("Past: flushed") == true)
+        #expect(youdaoRendered["Detail"]?.contains("From Old French flussier.") == true)
+        #expect(youdaoRendered["Detail"]?.contains("rinse") == true)
+        #expect(youdaoRendered["Detail"]?.contains("刷新缓冲区") == false)
+
+        let aiResult = QueryResult()
+        aiResult.serviceTypeWithUniqueIdentifier = ServiceType.openAI.rawValue
+        aiResult.queryText = "idempotent"
+        aiResult.translatedResults = ["意译：\n  幂等的\n\n核心词汇：\n  idempotent /ˌaɪdɪmˈpoʊtənt/"]
+        let aiRendered = AnkiTemplateRenderer.renderedFields(
+            from: aiResult,
+            mappings: [
+                AnkiFieldMapping(ankiField: "Meaning", easydictField: .primaryMeaning),
+                AnkiFieldMapping(ankiField: "Detail", easydictField: .detail),
+            ]
+        )
+        #expect(aiRendered["Meaning"] == "意译：<br>  幂等的<br><br>核心词汇：<br>  idempotent /ˌaɪdɪmˈpoʊtənt/")
+        #expect(aiRendered["Detail"] == "")
+
+        let appleResult = QueryResult()
+        appleResult.serviceTypeWithUniqueIdentifier = ServiceType.appleDictionary.rawValue
+        appleResult.queryText = "flush"
+        appleResult.htmlString = "<div class=\"entry\"><span>flush</span></div>"
+        let appleRendered = AnkiTemplateRenderer.renderedFields(
+            from: appleResult,
+            mappings: [
+                AnkiFieldMapping(ankiField: "Meaning", easydictField: .primaryMeaning),
+                AnkiFieldMapping(ankiField: "Detail", easydictField: .detail),
+            ]
+        )
+        #expect(appleRendered["Meaning"] == "<div class=\"entry\"><span>flush</span></div>")
+        #expect(appleRendered["Detail"] == "")
+    }
+
+    @Test("Anki button appears for completed AI, translation, and dictionary results only when enabled")
+    func resultPresentationHasAnki() {
+        let original = Defaults[.enableAnkiConnect]
+        defer { Defaults[.enableAnkiConnect] = original }
+
+        Defaults[.enableAnkiConnect] = false
+        let aiRow = ResultRowState(service: OpenAIService(), onlyService: true)
+        aiRow.result.queryText = "hello"
+        aiRow.result.translatedResults = ["你好"]
+        aiRow.result.isStreamFinished = true
+        #expect(!ResultPresentation(aiRow).hasAnki)
+
+        Defaults[.enableAnkiConnect] = true
+        aiRow.result.isStreamFinished = false
+        #expect(!ResultPresentation(aiRow).hasAnki)
+
+        aiRow.result.isStreamFinished = true
+        #expect(ResultPresentation(aiRow).hasAnki)
+
+        aiRow.result.error = QueryError(type: .api, message: "failed")
+        #expect(!ResultPresentation(aiRow).hasAnki)
+
+        let appleRow = ResultRowState(service: AppleService(), onlyService: true)
+        appleRow.result.queryText = "hello"
+        appleRow.result.translatedResults = ["你好"]
+        #expect(ResultPresentation(appleRow).hasAnki)
+
+        let dictRow = ResultRowState(service: YoudaoService(), onlyService: true)
+        dictRow.result.queryText = "flush"
+        dictRow.result.dictionaryEntry = DictionaryEntry(parts: [WordPart(part: "v.", means: ["刷新"])])
+        #expect(ResultPresentation(dictRow).hasAnki)
     }
 }

@@ -509,6 +509,9 @@ extension AnkiConnectSettingsView {
     private func nextEasydictField() -> AnkiEasydictField {
         let usedFields = Set(ankiConnectFieldMappings.map(\.fieldRawValue))
         let candidates: [AnkiEasydictField] = [
+            .context,
+            .primaryMeaning,
+            .detail,
             .phonetic,
             .definition,
             .translation,

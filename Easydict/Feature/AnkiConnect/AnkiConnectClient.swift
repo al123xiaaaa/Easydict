@@ -19,6 +19,9 @@ import SFSafeSymbols
 /// focused choices without tying Anki cards to one fixed Front/Back layout.
 enum AnkiEasydictField: String, CaseIterable, Codable, Defaults.Serializable, Identifiable {
     case word
+    case context
+    case primaryMeaning = "primary_meaning"
+    case detail
     case fullResult = "full_result"
     case phonetic
     case definition
@@ -37,6 +40,12 @@ enum AnkiEasydictField: String, CaseIterable, Codable, Defaults.Serializable, Id
         switch self {
         case .word:
             "anki.easydict_field.word"
+        case .context:
+            "anki.easydict_field.context"
+        case .primaryMeaning:
+            "anki.easydict_field.primary_meaning"
+        case .detail:
+            "anki.easydict_field.detail"
         case .fullResult:
             "anki.easydict_field.full_result"
         case .phonetic:
@@ -62,6 +71,12 @@ enum AnkiEasydictField: String, CaseIterable, Codable, Defaults.Serializable, Id
         switch self {
         case .word:
             return "Word"
+        case .context:
+            return "Context"
+        case .primaryMeaning:
+            return "PrimaryMeaning"
+        case .detail:
+            return "Detail"
         case .fullResult:
             return "FullResult"
         case .phonetic:
@@ -217,6 +232,9 @@ enum AnkiTemplateRenderer {
     static func fieldValues(from result: QueryResult) -> [AnkiEasydictField: String] {
         [
             .word: frontText(from: result),
+            .context: result.queryModel.queryContext.trimmed,
+            .primaryMeaning: primaryMeaning(from: result),
+            .detail: detailText(from: result),
             .fullResult: backText(from: result),
             .phonetic: phoneticText(from: result.dictionaryEntry) ?? "",
             .definition: definitionText(from: result.dictionaryEntry) ?? "",
@@ -365,6 +383,29 @@ enum AnkiTemplateRenderer {
             result.serviceTypeWithUniqueIdentifier == ServiceType.mDict.rawValue
     }
 
+    private static func primaryMeaning(from result: QueryResult) -> String {
+        if let definition = definitionText(from: result.dictionaryEntry) {
+            return definition
+        }
+        if prefersRenderedDictionaryHTML(result), let html = dictionaryHTML(from: result) {
+            return html
+        }
+        return firstNonEmpty([
+            result.translatedText,
+            result.copiedText,
+            dictionaryText(from: result),
+        ]) ?? ""
+    }
+
+    private static func detailText(from result: QueryResult) -> String {
+        guard let wordResult = result.dictionaryEntry else { return "" }
+        return joinedText([
+            exchangeText(from: wordResult),
+            wordResult.etymology?.trimmed,
+            relatedText(from: wordResult),
+        ]) ?? ""
+    }
+
     private static func wordResultText(from wordResult: DictionaryEntry?) -> String? {
         guard let wordResult else { return nil }
 
@@ -488,6 +529,9 @@ enum AnkiTemplateRenderer {
         var fields: Set<AnkiEasydictField> = [.dictionaryHTML]
         if prefersRenderedDictionaryHTML(result) {
             fields.insert(.fullResult)
+            if definitionText(from: result.dictionaryEntry) == nil {
+                fields.insert(.primaryMeaning)
+            }
         }
         return fields
     }
