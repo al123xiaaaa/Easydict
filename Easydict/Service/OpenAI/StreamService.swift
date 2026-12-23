@@ -40,6 +40,26 @@ public class StreamService: QueryService {
 
     // MARK: Public
 
+    public override var enabledAutoQuery: Bool {
+        get {
+            switch serviceUsageStatus() {
+            case .alwaysOff:
+                return false
+            case .alwaysOn:
+                return true
+            case .default:
+                if Defaults[.disableAIAutoQueryForSingleWord],
+                   queryModel.queryText.isSingleWordQuery(language: queryModel.queryFromLanguage) {
+                    return false
+                }
+                return super.enabledAutoQuery
+            }
+        }
+        set {
+            super.enabledAutoQuery = newValue
+        }
+    }
+
     public override func supportsOCRAndTranslation() -> Bool {
         supportsOCR() && !enableCustomPrompt
             && (queryType.isEmpty || queryType == .translation)
@@ -627,9 +647,11 @@ public class StreamService: QueryService {
             )
         }
     }
+}
 
-    // MARK: Private
+// MARK: - Remote model error parsing
 
+extension StreamService {
     private func remoteModelError(statusCode: Int, data: Data?) -> QueryError {
         let message = data.flatMap(remoteModelErrorMessage)?.trim()
         if let message, !message.isEmpty {

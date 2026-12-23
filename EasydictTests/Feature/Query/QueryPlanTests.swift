@@ -127,4 +127,144 @@ struct QueryPlanTests {
         #expect(records.count == 1)
         #expect(records.first?.translatedResult == "こんにちは")
     }
+
+    @Test("Single-word lookups skip default AI services while keeping Always On services enabled")
+    func skipAIAutoQueryForSingleWord() {
+        let savedDisableAI = Defaults[.disableAIAutoQueryForSingleWord]
+        let openAI = OpenAIService()
+        let ollama = OllamaService()
+        let deepSeek = DeepSeekService()
+        let apple = AppleService()
+
+        let savedOpenAIStatus = Defaults[openAI.serviceUsageStatusKey]
+        let savedOllamaStatus = Defaults[ollama.serviceUsageStatusKey]
+        let savedDeepSeekStatus = Defaults[deepSeek.serviceUsageStatusKey]
+        let savedServiceInfos = [openAI, ollama, deepSeek, apple].map { service in
+            (service, LocalStorage.shared().serviceInfo(
+                withType: service.serviceType(),
+                serviceId: service.uuid,
+                windowType: .none
+            ))
+        }
+        defer {
+            Defaults[.disableAIAutoQueryForSingleWord] = savedDisableAI
+            Defaults[openAI.serviceUsageStatusKey] = savedOpenAIStatus
+            Defaults[ollama.serviceUsageStatusKey] = savedOllamaStatus
+            Defaults[deepSeek.serviceUsageStatusKey] = savedDeepSeekStatus
+            for (service, savedInfo) in savedServiceInfos {
+                if let savedInfo {
+                    LocalStorage.shared().setServiceInfo(savedInfo, windowType: .none)
+                } else {
+                    LocalStorage.shared().setEnabledQuery(
+                        true,
+                        serviceType: service.serviceType(),
+                        serviceId: service.uuid,
+                        windowType: .none
+                    )
+                }
+            }
+        }
+
+        Defaults[openAI.serviceUsageStatusKey] = .default
+        Defaults[ollama.serviceUsageStatusKey] = .alwaysOn
+        Defaults[deepSeek.serviceUsageStatusKey] = .alwaysOff
+
+        let model = QueryModel()
+        let rows = [openAI, ollama, deepSeek, apple].map { service in
+            service.windowType = .none
+            service.queryModel = model
+            service.enabledQuery = true
+            return ResultRowState(service: service, onlyService: false)
+        }
+
+        Defaults[.disableAIAutoQueryForSingleWord] = true
+
+        for (text, language) in [("apple", TranslationLanguage.english), ("苹果", .simplifiedChinese)] {
+            model.inputText = text
+            model.userSourceLanguage = language
+            let plan = QueryPlan(rows: rows, reusing: nil)
+            #expect(plan.first === rows[1])
+            #expect(!plan.requests.contains { $0.service === openAI })
+            #expect(!plan.requests.contains { $0.service === deepSeek })
+            #expect(plan.requests.contains { $0.service === ollama })
+            #expect(plan.requests.contains { $0.service === apple })
+        }
+
+        // First slot falls through to AppleService when Ollama is not ahead of it.
+        let orderedRows = [rows[0], rows[3]]
+        model.inputText = "apple"
+        model.userSourceLanguage = .english
+        let fallbackPlan = QueryPlan(rows: orderedRows, reusing: nil)
+        #expect(fallbackPlan.first === rows[3])
+        #expect(fallbackPlan.requests.count == 1 && fallbackPlan.requests.first === rows[3])
+
+        // Multi-word and longer Chinese inputs still auto-query default AI services.
+        for (text, language) in [("hello world", TranslationLanguage.english), ("今天天气不错", .simplifiedChinese)] {
+            model.inputText = text
+            model.userSourceLanguage = language
+            let plan = QueryPlan(rows: rows, reusing: nil)
+            #expect(plan.requests.contains { $0.service === openAI })
+            #expect(!plan.requests.contains { $0.service === deepSeek })
+            #expect(plan.requests.contains { $0.service === ollama })
+            #expect(plan.requests.contains { $0.service === apple })
+        }
+
+        // Disabling the toggle restores default single-word AI auto-query behavior.
+        Defaults[.disableAIAutoQueryForSingleWord] = false
+        model.inputText = "apple"
+        model.userSourceLanguage = .english
+        let restoredPlan = QueryPlan(rows: rows, reusing: nil)
+        #expect(restoredPlan.first === rows[0])
+        #expect(restoredPlan.requests.contains { $0.service === openAI })
+    }
+
+    @Test("Folding a single-word-skipped AI row preserves persisted query enablement")
+    func foldingSkippedAIRowPreservesEnabledQuery() throws {
+        let savedDisableAI = Defaults[.disableAIAutoQueryForSingleWord]
+        let openAI = OpenAIService()
+        let savedStatus = Defaults[openAI.serviceUsageStatusKey]
+        let savedInfo = LocalStorage.shared().serviceInfo(
+            withType: openAI.serviceType(),
+            serviceId: openAI.uuid,
+            windowType: .none
+        )
+        defer {
+            Defaults[.disableAIAutoQueryForSingleWord] = savedDisableAI
+            Defaults[openAI.serviceUsageStatusKey] = savedStatus
+            if let savedInfo {
+                LocalStorage.shared().setServiceInfo(savedInfo, windowType: .none)
+            } else {
+                LocalStorage.shared().setEnabledQuery(
+                    true,
+                    serviceType: openAI.serviceType(),
+                    serviceId: openAI.uuid,
+                    windowType: .none
+                )
+            }
+        }
+
+        Defaults[.disableAIAutoQueryForSingleWord] = true
+        Defaults[openAI.serviceUsageStatusKey] = .default
+        openAI.windowType = .none
+        openAI.enabledQuery = true
+
+        let session = QuerySession(windowType: .none, services: [openAI, AppleService()])
+        let row = try #require(session.results.rows.first { $0.service === openAI })
+
+        session.model.inputText = "apple"
+        session.model.userSourceLanguage = .english
+        #expect(!openAI.enabledAutoQuery)
+        row.isExpanded = true
+        row.toggle()
+        #expect(!row.isExpanded)
+        #expect(openAI.enabledQuery)
+
+        session.model.inputText = "hello world"
+        session.model.userSourceLanguage = .english
+        #expect(openAI.enabledAutoQuery)
+        row.isExpanded = true
+        row.toggle()
+        #expect(!row.isExpanded)
+        #expect(!openAI.enabledQuery)
+    }
 }

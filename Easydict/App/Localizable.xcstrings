@@ -24282,6 +24282,110 @@
         }
       }
     },
+    "setting.translation.skip_ai_for_single_word" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip AI Auto-Query for Single Words"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitir consultas automáticas de IA para una sola palabra"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単一の単語では AI サービスを自動クエリしない"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preskočiť automatické AI dopyty pre jednotlivé slová"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tek Kelimelerde Yapay Zeka Otomatik Sorgusunu Atla"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "واحد لفظ کے لیے AI کی خودکار تلاش چھوڑ دیں"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查单个单词时不自动调用 AI 服务"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查詢單一單字時不自動呼叫 AI 服務"
+          }
+        }
+      }
+    },
+    "setting.translation.skip_ai_for_single_word.description" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep AI services with Default usage status collapsed without sending requests for single-word lookups. Click a service to query manually, or set its Usage Status to Always On to include it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantiene contraídos y sin enviar solicitudes los servicios de IA con estado de uso Predeterminado al buscar una sola palabra. Puedes hacer clic para consultar manualmente o cambiar su estado de uso a Siempre activado."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "単一の単語や短い中国語語句を調べる際、使用状態が「デフォルト」の AI サービスは折りたたまれたままリクエストを送信しません。手動でクリックして展開するか、サービス設定で使用状態を「常にオン」にすると対象外にできます。"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pri vyhľadávaní jedného slova ponechá AI služby s predvoleným stavom používania zbalené bez odoslania požiadavky. Kliknutím ich môžete spustiť manuálne alebo nastaviť ich stav používania na Vždy zapnuté."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tek kelime aramalarında Varsayılan kullanım durumundaki yapay zeka servislerini istek göndermeden daraltılmış tutar. Manuel sorgulamak için tıklayabilir veya ilgili servisin Kullanım Durumu ayarını Her Zaman Açık yapabilirsiniz."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "واحد لفظ کی تلاش پر ڈیفالٹ استعمال کی حالت والی AI سروسز بغیر درخواست بھیجے سمیٹی رہتی ہیں۔ دستی تلاش کے لیے کلک کریں یا کسی سروس کی استعمال کی حالت کو ہمیشہ آن پر سیٹ کریں۔"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查询单个单词或中文短词时，处于“默认”使用状态的 AI 服务将保持折叠且不发起请求。仍可手动点击展开查询，或在对应服务中将“使用状态”设为“始终开启”以豁免。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "查詢單一單字或中文短詞時，處於「預設」使用狀態的 AI 服務將保持摺疊且不發送請求。仍可手動點擊展開查詢，或在對應服務中將「使用狀態」設為「始終開啟」以豁免。"
+          }
+        }
+      }
+    },
     "setting.translation.speech.header" : {
       "localizations" : {
         "en" : {

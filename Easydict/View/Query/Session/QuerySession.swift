@@ -283,7 +283,10 @@ final class QuerySession {
 
     private func toggle(_ row: ResultRowState) {
         guard results.contains(row) else { return }
-        row.service.enabledQuery = row.isExpanded
+        // Keep persisted query enablement intact when folding a row that auto-query already skipped.
+        if row.isExpanded || row.service.enabledAutoQuery {
+            row.service.enabledQuery = row.isExpanded
+        }
         let needsQuery = row.isExpanded && !detector.isAwaitingCombinedOCRSource
             && !row.result.isCombinedOCRInProgress && results.prepareExpansion(row)
         results.onRefresh?(row, .none)

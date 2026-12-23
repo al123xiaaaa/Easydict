@@ -60,6 +60,12 @@ extension Defaults.Keys {
     static let autoQueryWhenTextChanged = Key<Bool>(
         "EZConfiguration_kAutoQueryWhenTextChangedKey", default: false
     )
+    /// When enabled, AI/streaming services with `.default` usage status skip automatic
+    /// queries for single-word lookups. Services set to `.alwaysOn` still auto-query.
+    static let disableAIAutoQueryForSingleWord = Key<Bool>(
+        "EZConfiguration_kDisableAIAutoQueryForSingleWordKey",
+        default: false
+    )
     static let autoCopyOCRText = Key<Bool>("EZConfiguration_kAutoCopyOCRTextKey", default: false)
     static let autoCopySelectedText = Key<Bool>(
         "EZConfiguration_kAutoCopySelectedTextKey", default: false

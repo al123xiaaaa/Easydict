@@ -241,6 +241,12 @@ struct TranslationBehaviorSheet: View {
                 Toggle("auto_query_pasted_text", isOn: $autoQueryPastedText)
                 Toggle("auto_query_when_text_changed", isOn: $autoQueryWhenTextChanged)
                 Toggle("auto_copy_first_translated_text", isOn: $autoCopyFirstTranslatedText)
+                Toggle(isOn: $disableAIAutoQueryForSingleWord) {
+                    SettingRowLabel(
+                        titleKey: "setting.translation.skip_ai_for_single_word",
+                        subtitleKey: "setting.translation.skip_ai_for_single_word.description"
+                    )
+                }
             } header: {
                 Text("setting.general.auto_query.header")
             }
@@ -274,6 +280,7 @@ struct TranslationBehaviorSheet: View {
     @Default(.autoQueryPastedText) private var autoQueryPastedText
     @Default(.autoQueryWhenTextChanged) private var autoQueryWhenTextChanged
     @Default(.autoCopyFirstTranslatedText) private var autoCopyFirstTranslatedText
+    @Default(.disableAIAutoQueryForSingleWord) private var disableAIAutoQueryForSingleWord
 
     @Default(.clearQueryWhenInputTranslate) private var clearInput
     @Default(.keepPrevResultWhenSelectTranslateTextIsEmpty) private var keepPrevResultWhenEmpty

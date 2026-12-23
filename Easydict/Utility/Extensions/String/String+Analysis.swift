@@ -61,6 +61,60 @@ extension String {
         guard !shouldQueryDictionary(withLanguage: language, maxWordCount: 1) else { return false }
         return true
     }
+
+    /// Returns whether the text is a single word or short Chinese lexical entry
+    /// suitable for skipping automatic AI auto-queries.
+    func isSingleWordQuery(language _: TranslationLanguage) -> Bool {
+        let normalized = trimmingCharacters(in: .whitespacesAndNewlines)
+            .tryToRemoveQuotes()
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty,
+              normalized.rangeOfCharacter(from: .whitespacesAndNewlines) == nil
+        else {
+            return false
+        }
+
+        if normalized.wholeMatch(of: #/^\p{Han}{1,4}$/#) != nil {
+            return true
+        }
+
+        let unspacedScript = #/[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}]/#
+        if normalized.contains(unspacedScript) {
+            return normalized.isSingleJapaneseWord
+        }
+
+        guard normalized.count <= Self.singleWordQueryMaxLength else {
+            return false
+        }
+        return normalized.wholeMatch(of: #/^\p{L}+(?:[-'’]\p{L}+)*$/#) != nil
+    }
+
+    // MARK: Private
+
+    private static let singleWordQueryMaxLength = 45
+
+    private var isSingleJapaneseWord: Bool {
+        guard count <= 10,
+              contains(#/[\p{Hiragana}\p{Katakana}]/#),
+              wholeMatch(of: #/^[\p{Hiragana}\p{Katakana}\p{Han}ー]+$/#) != nil
+        else {
+            return false
+        }
+
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = self
+        tokenizer.setLanguage(.japanese)
+
+        var tokenCount = 0
+        tokenizer.enumerateTokens(in: startIndex ..< endIndex) { tokenRange, _ in
+            let token = String(self[tokenRange]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !token.isEmpty, token.rangeOfCharacter(from: .punctuationCharacters) == nil {
+                tokenCount += 1
+            }
+            return tokenCount <= 1
+        }
+        return tokenCount == 1
+    }
 }
 
 // MARK: - Spelling Check

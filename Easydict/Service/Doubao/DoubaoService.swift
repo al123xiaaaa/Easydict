@@ -65,6 +65,12 @@ public final class DoubaoService: StreamService {
                 placeholder: DoubaoService.defaultModelIdentifier,
                 limitLength: 100
             )
+
+            StaticPickerCell(
+                titleKey: "service.configuration.openai.usage_status.title",
+                key: serviceUsageStatusKey,
+                values: ServiceUsageStatus.allCases
+            )
         }
     }
 

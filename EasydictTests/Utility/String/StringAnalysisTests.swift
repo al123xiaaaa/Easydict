@@ -58,4 +58,46 @@ struct StringAnalysisTests {
     func sentenceQueryDetection(text: String, language: TranslationLanguage, expected: Bool) {
         #expect(text.queryType(language: language, maxWordCount: 1).contains(.sentence) == expected)
     }
+
+    @Test("Single word query detection", arguments: [
+        ("apple", TranslationLanguage.english, true),
+        ("Hello", .english, true),
+        ("well-known", .english, true),
+        ("state-of-the-art", .english, true),
+        ("don't", .english, true),
+        ("children’s", .english, true),
+        ("café", .french, true),
+        ("Straße", .german, true),
+        ("\"apple\"", .english, true),
+        ("  apple  ", .english, true),
+        ("好", .simplifiedChinese, true),
+        ("苹果", .simplifiedChinese, true),
+        ("人工智能", .simplifiedChinese, true),
+        ("画蛇添足", .simplifiedChinese, true),
+        ("“苹果”", .simplifiedChinese, true),
+        ("翻譯", .traditionalChinese, true),
+        ("苹果", .auto, true),
+        ("こんにちは", .japanese, true),
+        ("今天天气不错", .simplifiedChinese, false),
+        ("曾经沧海难为水", .classicalChinese, false),
+        ("你好，世界", .simplifiedChinese, false),
+        ("苹果！", .simplifiedChinese, false),
+        ("今日はいい天気です", .japanese, false),
+        ("hello world", .english, false),
+        ("good morning", .english, false),
+        ("Hello, how are you?", .english, false),
+        ("apple.", .english, false),
+        ("hello--world", .english, false),
+        ("-apple", .english, false),
+        ("apple-", .english, false),
+        ("foo_bar", .english, false),
+        ("https://example.com", .english, false),
+        ("12345", .english, false),
+        ("hello123", .english, false),
+        ("", .english, false),
+        ("   ", .english, false),
+    ])
+    func singleWordQueryDetection(text: String, language: TranslationLanguage, expected: Bool) {
+        #expect(text.isSingleWordQuery(language: language) == expected)
+    }
 }

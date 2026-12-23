@@ -83,8 +83,13 @@ open class QueryService {
 
     open var enabledAutoQuery: Bool {
         get {
-            if serviceUsageStatus() == .alwaysOff {
+            switch serviceUsageStatus() {
+            case .alwaysOff:
                 return false
+            case .alwaysOn:
+                return true
+            case .default:
+                break
             }
 
             if MyConfiguration.shared.intelligentQueryModeForWindowType(windowType) {
