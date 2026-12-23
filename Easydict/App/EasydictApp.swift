@@ -9,7 +9,6 @@
 import Combine
 import Darwin
 import Defaults
-import SettingsAccess
 import Sparkle
 import SwiftUI
 
@@ -48,65 +47,68 @@ enum EasydictEntry {
         }
 
         // app launch
-        EasydictApp.main()
+        if #available(macOS 14.0, *) {
+            EasydictApp.main()
+        } else {
+            LegacyEasydictApp.main()
+        }
     }
 }
 
-// MARK: - EasydictApp
+// MARK: - SettingsWindowOpener
 
-struct EasydictApp: App {
-    // MARK: Lifecycle
-
-    init() {
-        QueryRecordManager.migrateQueryRecordsPreferenceIfNeeded()
-        _ = Self.applicationLifecycleSubscriptions
-    }
-
+@MainActor
+private enum SettingsWindowOpener {
     // MARK: Internal
 
-    var body: some Scene {
-        MenuBarExtra(isInserted: $hideMenuBar.toggledValue) {
-            MenuItemView()
-                .appLanguage()
-        } label: {
-            Label {
-                Text("Easydict")
-                    .openSettingsAccess() // trick way for open setting
-                    .onReceive(
-                        NotificationCenter.default.publisher(
-                            for: Notification.Name.openSettings,
-                            object: nil
-                        )
-                    ) { _ in
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            // calling `openSettingsLegacy` immediately doesn't work so wait a quick moment
-                            try? openSettingsLegacy()
-                        }
-                    }
-            } icon: {
-                Image(menuBarIcon.rawValue)
-                    .resizable()
-                    .renderingMode(BuildConfig.isDebug ? .original : .template)
-                    .scaledToFit()
-            }
-            .help("Easydict 🍃")
-        }
-        .menuBarExtraStyle(.menu)
-        .commands {
-            EasydictMainMenu() // main menu
+    static func register(_ action: @escaping @MainActor () -> ()) {
+        openAction = action
+    }
+
+    static func open() {
+        logInfo("Open App Settings")
+        NSApp.activateApp()
+
+        if let openAction {
+            openAction()
+        } else if #available(macOS 14.0, *) {
+            EnvironmentValues().openSettings()
+        } else {
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
 
-        Settings {
-            SettingView()
-                .appLanguage()
+        DispatchQueue.main.async {
+            bringSettingsWindowToFront()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            bringSettingsWindowToFront()
         }
     }
 
     // MARK: Private
 
+    private static var openAction: (@MainActor () -> ())?
+
+    private static func bringSettingsWindowToFront() {
+        NSApp.activateApp()
+        guard let window = NSApp.windows.first(where: {
+            $0.identifier?.rawValue == "com_apple_SwiftUI_Settings_window"
+        }) else {
+            return
+        }
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+    }
+}
+
+// MARK: - EasydictAppLifecycle
+
+private enum EasydictAppLifecycle {
+    // MARK: Internal
+
     /// Register once per process, independently of view visibility or App reconstruction.
     /// AppKit posts these notifications on the main thread; keep termination delivery synchronous.
-    private static let applicationLifecycleSubscriptions: [AnyCancellable] = [
+    static let subscriptions: [AnyCancellable] = [
         NotificationCenter.default.publisher(for: NSApplication.didFinishLaunchingNotification)
             .first()
             .sink { _ in
@@ -119,6 +121,16 @@ struct EasydictApp: App {
             .sink { _ in
                 MainActor.assumeIsolated { CLIService.updateRuntimes() }
             },
+        NotificationCenter.default.publisher(for: .openSettings)
+            .receive(on: DispatchQueue.main)
+            .sink { _ in
+                MainActor.assumeIsolated {
+                    // Wait one runloop turn so NSMenu teardown completes before activating Settings.
+                    DispatchQueue.main.async {
+                        SettingsWindowOpener.open()
+                    }
+                }
+            },
         NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
             .first()
             .sink { _ in
@@ -128,17 +140,12 @@ struct EasydictApp: App {
             },
     ]
 
-    @Environment(\.openSettingsLegacy) private var openSettingsLegacy
-    @Environment(\.openWindow) private var openWindow
+    static func initialize() {
+        QueryRecordManager.migrateQueryRecordsPreferenceIfNeeded()
+        _ = subscriptions
+    }
 
-    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-
-    // Use `@Default` will cause a purple warning and continuously call `set` of it.
-    // I'm not sure why. Just leave `AppStorage` here.
-    @AppStorage(Defaults.Key<Bool>.hideMenuBarIcon.name)
-    private var hideMenuBar = Defaults.Key<Bool>.hideMenuBarIcon.defaultValue
-
-    @Default(.selectedMenuBarIcon) private var menuBarIcon
+    // MARK: Private
 
     @MainActor
     private static func performPostLaunchTasks() {
@@ -167,6 +174,91 @@ struct EasydictApp: App {
         AntigravityCLI.shutdownSync()
         VocabularyNotebookService.shared.flush()
     }
+}
+
+// MARK: - EasydictScenes
+
+private struct EasydictScenes: Scene {
+    // MARK: Internal
+
+    var body: some Scene {
+        MenuBarExtra(isInserted: $hideMenuBar.toggledValue) {
+            MenuItemView()
+                .appLanguage()
+        } label: {
+            Label {
+                Text("Easydict")
+            } icon: {
+                Image(menuBarIcon.rawValue)
+                    .resizable()
+                    .renderingMode(BuildConfig.isDebug ? .original : .template)
+                    .scaledToFit()
+            }
+            .help("Easydict 🍃")
+        }
+        .menuBarExtraStyle(.menu)
+
+        Settings {
+            SettingView()
+                .appLanguage()
+        }
+        .commands {
+            EasydictMainMenu() // main menu
+        }
+    }
+
+    // MARK: Private
+
+    // Use `@Default` will cause a purple warning and continuously call `set` of it.
+    // I'm not sure why. Just leave `AppStorage` here.
+    @AppStorage(Defaults.Key<Bool>.hideMenuBarIcon.name)
+    private var hideMenuBar = Defaults.Key<Bool>.hideMenuBarIcon.defaultValue
+
+    @Default(.selectedMenuBarIcon) private var menuBarIcon
+}
+
+// MARK: - EasydictApp
+
+@available(macOS 14.0, *)
+struct EasydictApp: App {
+    // MARK: Lifecycle
+
+    init() {
+        EasydictAppLifecycle.initialize()
+    }
+
+    // MARK: Internal
+
+    var body: some Scene {
+        let action = openSettings
+        SettingsWindowOpener.register { action() }
+        return EasydictScenes()
+    }
+
+    // MARK: Private
+
+    @Environment(\.openSettings) private var openSettings
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+}
+
+// MARK: - LegacyEasydictApp
+
+struct LegacyEasydictApp: App {
+    // MARK: Lifecycle
+
+    init() {
+        EasydictAppLifecycle.initialize()
+    }
+
+    // MARK: Internal
+
+    var body: some Scene {
+        EasydictScenes()
+    }
+
+    // MARK: Private
+
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
 }
 
 extension Bool {
